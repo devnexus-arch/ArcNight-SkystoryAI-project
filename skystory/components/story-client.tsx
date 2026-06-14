@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { UserLocation, SpaceData, SkyStory } from "@/types/space-data";
 import SpaceDataLoader from "@/components/space-data-loader";
@@ -14,10 +14,9 @@ import { MapPin, ArrowLeft } from "lucide-react";
 import { motion } from "framer-motion";
 
 /**
- * Story page client dashboard. Orchestrates widgets once SpaceData and
- * SkyStory are successfully loaded from query parameters.
+ * Story page client dashboard content.
  */
-export default function StoryClient() {
+function StoryClientContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   
@@ -50,9 +49,9 @@ export default function StoryClient() {
     setLocation({ latitude, longitude, city, country });
   }, [searchParams, router]);
 
-  const handleStoryReady = (data: { spaceData: SpaceData; skyStory: SkyStory }) => {
+  const handleStoryReady = useCallback((data: { spaceData: SpaceData; skyStory: SkyStory }) => {
     setStoryData(data);
-  };
+  }, []);
 
   const handleGoBack = () => {
     router.push("/");
@@ -121,5 +120,21 @@ export default function StoryClient() {
         &copy; {new Date().getFullYear()} SkyStory AI. Built for the stargazers and cosmic explorers.
       </footer>
     </div>
+  );
+}
+
+export default function StoryClient() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen w-full bg-space-dark text-space-text flex flex-col items-center justify-center space-y-4">
+          <p className="text-space-glow font-heading text-lg animate-pulse">
+            Loading Stargazing Coordinates...
+          </p>
+        </div>
+      }
+    >
+      <StoryClientContent />
+    </Suspense>
   );
 }

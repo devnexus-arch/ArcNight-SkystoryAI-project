@@ -6,6 +6,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Play, Pause, Square, Volume2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMotionPreference } from "@/lib/motion-context";
 
 interface NarrationPlayerProps {
   skyStory?: string;
@@ -34,6 +35,7 @@ const barVariants = {
  * Integrates Web Speech API, tracks speech states, and renders animated waveform graphics.
  */
 export default function NarrationPlayer({ skyStory, isLoading }: NarrationPlayerProps) {
+  const { reduceMotion } = useMotionPreference();
   const [isSupported, setIsSupported] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -59,7 +61,7 @@ export default function NarrationPlayer({ skyStory, isLoading }: NarrationPlayer
   if (isLoading || !skyStory) {
     return (
       <div className="w-full max-w-2xl">
-        <Card className="bg-space-navy/80 border border-space-blue/50 shadow-[0_0_35px_rgba(79,195,247,0.1),inset_0_0_20px_rgba(30,58,95,0.3)] rounded-2xl backdrop-blur-md">
+        <Card className="bg-space-navy/85 border border-space-blue/50 shadow-[0_0_35px_rgba(79,195,247,0.1),inset_0_0_20px_rgba(30,58,95,0.3)] rounded-2xl backdrop-blur-md">
           <CardContent className="p-4 md:p-6 flex flex-col md:flex-row items-center justify-between gap-4">
             <div className="flex items-center space-x-4 w-full">
               <Skeleton className="h-12 w-12 rounded-full bg-space-blue/50 flex-shrink-0" />
@@ -124,7 +126,11 @@ export default function NarrationPlayer({ skyStory, isLoading }: NarrationPlayer
     utteranceRef.current = utterance;
     setIsPlaying(true);
     setIsPaused(false);
-    synth.speak(utterance);
+
+    // Timeout prevents Chromium/Safari audio lockups
+    setTimeout(() => {
+      synth.speak(utterance);
+    }, 100);
   };
 
   const handleStop = () => {
@@ -148,13 +154,13 @@ export default function NarrationPlayer({ skyStory, isLoading }: NarrationPlayer
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 15 }}
+      initial={{ opacity: 0, y: reduceMotion ? 0 : 15 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.4, ease: "easeOut" }}
-      whileHover={{ scale: 1.005 }}
+      transition={reduceMotion ? { duration: 0.1 } : { duration: 0.5, delay: 0.4, ease: "easeOut" }}
+      whileHover={reduceMotion ? {} : { scale: 1.005 }}
       className="w-full max-w-2xl group"
     >
-      <Card className="bg-space-navy/80 border border-space-blue/50 shadow-[0_0_35px_rgba(79,195,247,0.1),inset_0_0_20px_rgba(30,58,95,0.3)] rounded-2xl backdrop-blur-md transition-all duration-300 group-hover:shadow-[0_0_40px_rgba(79,195,247,0.2),inset_0_0_20px_rgba(30,58,95,0.35)] group-hover:border-space-glow/40">
+      <Card className="bg-space-navy/85 border border-space-blue/50 shadow-[0_0_35px_rgba(79,195,247,0.1),inset_0_0_20px_rgba(30,58,95,0.3)] rounded-2xl backdrop-blur-md transition-all duration-300 group-hover:shadow-[0_0_40px_rgba(79,195,247,0.2),inset_0_0_20px_rgba(30,58,95,0.35)] group-hover:border-space-glow/40">
         <CardContent className="p-4 md:p-6 flex flex-col md:flex-row items-center justify-between gap-4">
           
           {/* Controls & Waveform Info */}
@@ -204,7 +210,7 @@ export default function NarrationPlayer({ skyStory, isLoading }: NarrationPlayer
                 key={i}
                 custom={i}
                 variants={barVariants}
-                animate={isSpeaking ? "animate" : "static"}
+                animate={isSpeaking && !reduceMotion ? "animate" : "static"}
                 className="w-1.5 bg-space-glow rounded-t-sm shadow-[0_0_8px_rgba(79,195,247,0.5)]"
               />
             ))}

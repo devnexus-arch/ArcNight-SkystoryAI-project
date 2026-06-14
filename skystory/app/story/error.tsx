@@ -36,7 +36,7 @@ export default function Error({ error, reset }: ErrorProps) {
             Cosmic Transmission Lost
           </h1>
           <p className="text-sm text-space-muted font-body leading-relaxed">
-            A spatial anomaly disrupted your stargazing session. We couldn't safely retrieve the celestial data overhead.
+            A spatial anomaly disrupted your stargazing session. We couldn&apos;t safely retrieve the celestial data overhead.
           </p>
           {error.message && (
             <div className="p-3 text-xs bg-red-950/20 border border-red-950/50 rounded-lg text-red-300 font-mono text-left max-h-24 overflow-y-auto mt-4">

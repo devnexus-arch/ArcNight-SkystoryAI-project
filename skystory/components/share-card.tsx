@@ -7,6 +7,7 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Copy, Share2, Check } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMotionPreference } from "@/lib/motion-context";
 
 interface ShareCardProps {
   story?: SkyStory;
@@ -20,6 +21,7 @@ interface ShareCardProps {
  * Employs responsive CSS scaling to fit the fixed 600px canvas on mobile screens.
  */
 export default function ShareCard({ story, location, isLoading }: ShareCardProps) {
+  const { reduceMotion } = useMotionPreference();
   const [copied, setCopied] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -133,22 +135,31 @@ export default function ShareCard({ story, location, isLoading }: ShareCardProps
     dateStyle: "medium",
   });
 
-  // Shorten story to fit inside the standard 600x315 OG container constraints
-  const truncatedText =
-    story.skyStory.length > 150 ? `${story.skyStory.substring(0, 150)}...` : story.skyStory;
+  // Shorten story to fit inside the standard 600x315 OG container constraints, cutting at a word boundary
+  const getTruncatedText = (text: string, limit = 140) => {
+    if (text.length <= limit) return text;
+    const subStr = text.substring(0, limit);
+    const lastSpaceIndex = subStr.lastIndexOf(" ");
+    if (lastSpaceIndex > 40) {
+      return `${subStr.substring(0, lastSpaceIndex).trim()}...`;
+    }
+    return `${subStr.trim()}...`;
+  };
+
+  const truncatedText = getTruncatedText(story.skyStory);
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: reduceMotion ? 0 : 20 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, delay: 0.4, ease: "easeOut" }}
-      whileHover={{ scale: 1.005 }}
+      transition={reduceMotion ? { duration: 0.1 } : { duration: 0.6, delay: 0.4, ease: "easeOut" }}
+      whileHover={reduceMotion ? {} : { scale: 1.005 }}
       className="w-full max-w-2xl group"
     >
       <Card className="bg-space-navy/80 border border-space-blue/50 shadow-[0_0_30px_rgba(79,195,247,0.15),inset_0_0_20px_rgba(30,58,95,0.3)] rounded-2xl backdrop-blur-md overflow-hidden transition-all duration-300 group-hover:shadow-[0_0_35px_rgba(79,195,247,0.25),inset_0_0_20px_rgba(30,58,95,0.35)] group-hover:border-space-glow/40">
         <CardHeader className="border-b border-space-blue/30 p-4 md:p-6">
           <div className="flex items-center space-x-3">
-            <Share2 className="h-5 w-5 text-space-glow animate-pulse" aria-hidden="true" />
+            <Share2 className={`h-5 w-5 text-space-glow ${reduceMotion ? "" : "animate-pulse"}`} aria-hidden="true" />
             <CardTitle className="text-2xl font-bold tracking-tight text-space-text font-heading">
               Share Your Sky Story
             </CardTitle>

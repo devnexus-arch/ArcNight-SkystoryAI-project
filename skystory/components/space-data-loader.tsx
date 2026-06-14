@@ -1,47 +1,111 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { UserLocation, SpaceData, SkyStory } from "@/types/space-data";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, AlertCircle } from "lucide-react";
+import { RefreshCw, AlertCircle, Sparkles } from "lucide-react";
+import { useMotionPreference } from "@/lib/motion-context";
 
 interface SpaceDataLoaderProps {
   location: UserLocation;
+  mode?: "live" | "memory";
+  date?: string | null;
   onStoryReady: (data: { spaceData: SpaceData; skyStory: SkyStory }) => void;
   onLoadingStatus?: (status: { isLoading: boolean; error: string | null }) => void;
 }
 
-const LOADING_MESSAGES = [
-  "Locating the ISS above you...",
-  "Reading tonight's moon phase...",
-  "Checking for passing asteroids...",
-  "Consulting the cosmos...",
-  "Writing your sky story...",
-];
-
 /**
  * Orchestrates fetching of SpaceData and the generation of the SkyStory narrative.
- * Renders an engaging orbital animation and cycles through cosmic status messages
+ * Renders an engaging constellation drawing animation and cycles through cosmic status messages
  * while asynchronous calls run in parallel.
  */
-export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatus }: SpaceDataLoaderProps) {
+export default function SpaceDataLoader({
+  location,
+  mode = "live",
+  date = null,
+  onStoryReady,
+  onLoadingStatus,
+}: SpaceDataLoaderProps) {
   const [messageIndex, setMessageIndex] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const { reduceMotion } = useMotionPreference();
+  
+  // Constellation state
+  const [version, setVersion] = useState(0);
+  const [points, setPoints] = useState<{ x: number; y: number }[]>([]);
+
+  // Dynamically generate messages to omit ISS/Tonight copy in memory mode
+  const loadingMessages = React.useMemo(() => {
+    const baseMessages = [
+      "Reading tonight's moon phase...",
+      "Checking for passing asteroids...",
+      "Consulting the cosmos...",
+      "Writing your sky story...",
+    ];
+    if (mode === "live") {
+      return ["Locating the ISS above you...", ...baseMessages];
+    } else {
+      return [
+        "Reconstructing that night's sky...",
+        "Reading that night's moon phase...",
+        "Checking for historical asteroid passes...",
+        "Consulting historical cosmos data...",
+        "Recreating your sky-versary story...",
+      ];
+    }
+  }, [mode]);
+
+  // Function to generate random points
+  const generatePoints = useCallback(() => {
+    const count = Math.floor(Math.random() * 5) + 8; // 8 to 12 points
+    const newPoints = [];
+    for (let i = 0; i < count; i++) {
+      newPoints.push({
+        x: Math.random() * 160 + 20, // 20 to 180 (within 200x200 viewBox)
+        y: Math.random() * 160 + 20,
+      });
+    }
+    return newPoints;
+  }, []);
+
+  // Update points when version changes
+  useEffect(() => {
+    setPoints(generatePoints());
+  }, [version, generatePoints]);
+
+  // Constellation looping trigger
+  useEffect(() => {
+    if (!isLoading) return;
+
+    const interval = setInterval(() => {
+      setVersion((v) => v + 1);
+    }, 4000); // 4-second cycle allows drawing (1.5s + delay) + hold + fade out
+
+    return () => clearInterval(interval);
+  }, [isLoading]);
 
   // Cycle through loading status messages
   useEffect(() => {
     if (!isLoading) return;
 
     const interval = setInterval(() => {
-      setMessageIndex((prev) => (prev + 1) % LOADING_MESSAGES.length);
+      setMessageIndex((prev) => (prev + 1) % loadingMessages.length);
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [isLoading]);
+  }, [isLoading, loadingMessages.length]);
 
-  const fetchCosmicData = async () => {
+  const { latitude, longitude, city, country } = location;
+  const lastFetchedKeyRef = useRef<string | null>(null);
+
+  const fetchCosmicData = useCallback(async (signal?: AbortSignal) => {
+    const currentKey = `${latitude},${longitude},${mode},${date || ""}`;
+    if (lastFetchedKeyRef.current === currentKey) {
+      return;
+    }
+
     setIsLoading(true);
     setError(null);
     setMessageIndex(0);
@@ -50,16 +114,20 @@ export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatu
     }
 
     try {
-      const { latitude, longitude, city, country } = location;
-      const queryParams = new URLSearchParams({
+      const params: Record<string, string> = {
         lat: latitude.toString(),
         lng: longitude.toString(),
         city,
         country,
-      }).toString();
+        mode,
+      };
+      if (date) {
+        params.date = date;
+      }
+      const queryParams = new URLSearchParams(params).toString();
 
       // 1. Fetch space telemetry data
-      const spaceDataResponse = await fetch(`/api/space-data?${queryParams}`);
+      const spaceDataResponse = await fetch(`/api/space-data?${queryParams}`, { signal });
       if (!spaceDataResponse.ok) {
         let errorMsg = "Unable to contact orbital telemetry stations.";
         try {
@@ -67,7 +135,7 @@ export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatu
           if (errData && errData.error) {
             errorMsg = errData.error;
           }
-        } catch (_) {}
+        } catch {}
         throw new Error(errorMsg);
       }
       
@@ -80,9 +148,12 @@ export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatu
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          location,
+          location: { latitude, longitude, city, country },
           spaceData,
+          mode,
+          date,
         }),
+        signal,
       });
 
       if (!storyResponse.ok) {
@@ -94,7 +165,7 @@ export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatu
           } else if (errData && errData.error) {
             errorMsg = errData.error;
           }
-        } catch (_) {}
+        } catch {}
         throw new Error(errorMsg);
       }
 
@@ -102,60 +173,121 @@ export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatu
 
       // 3. Callback to parent component
       onStoryReady({ spaceData, skyStory });
+      lastFetchedKeyRef.current = currentKey;
       if (onLoadingStatus) {
         onLoadingStatus({ isLoading: false, error: null });
       }
-    } catch (err: any) {
-      const errMsg = err.message || "An unexpected anomaly disrupted the transmission.";
+    } catch (err) {
+      if (err instanceof Error && err.name === "AbortError") {
+        return; // Ignore aborted requests
+      }
+      const errMsg = err instanceof Error ? err.message : "An unexpected anomaly disrupted the transmission.";
       setError(errMsg);
       if (onLoadingStatus) {
         onLoadingStatus({ isLoading: false, error: errMsg });
       }
     } finally {
-      setIsLoading(false);
+      // Only set loading to false if request completed (not aborted)
+      // We can infer this by checking if the signal is aborted
+      if (!signal?.aborted) {
+        setIsLoading(false);
+      }
     }
-  };
+  }, [latitude, longitude, city, country, mode, date, onStoryReady, onLoadingStatus]);
 
-  // Trigger load on mount or location change
+  // Trigger load on mount or location/mode/date change
   useEffect(() => {
-    fetchCosmicData();
-  }, [location]);
+    const currentKey = `${latitude},${longitude},${mode},${date || ""}`;
+    if (lastFetchedKeyRef.current === currentKey) {
+      return;
+    }
+    const controller = new AbortController();
+    fetchCosmicData(controller.signal);
+    return () => {
+      controller.abort();
+    };
+  }, [fetchCosmicData, latitude, longitude, mode, date]);
 
   return (
     <div className="w-full max-w-md bg-space-navy/80 border border-space-blue/50 rounded-xl p-8 text-space-text shadow-2xl backdrop-blur-md flex flex-col items-center justify-center min-h-[350px] transition-all">
       {isLoading ? (
         <div className="flex flex-col items-center justify-center space-y-8 w-full">
-          {/* Cosmic orbital animation loader */}
-          <div className="relative flex items-center justify-center w-24 h-24">
-            <motion.div
-              animate={{
-                scale: [1, 1.3, 1],
-                opacity: [0.2, 0.6, 0.2],
-              }}
-              transition={{
-                duration: 2.5,
-                repeat: Infinity,
-                ease: "easeInOut",
-              }}
-              className="absolute w-20 h-20 rounded-full bg-space-glow/10 border border-space-glow/30"
-            />
-            <motion.div
-              animate={{
-                scale: [1, 1.15, 1],
-                opacity: [0.5, 0.9, 0.5],
-              }}
-              transition={{
-                duration: 1.8,
-                repeat: Infinity,
-                ease: "easeInOut",
-              }}
-              className="absolute w-12 h-12 rounded-full bg-space-glow/20 border border-space-glow shadow-[0_0_15px_rgba(79,195,247,0.5)]"
-            />
-            <div className="absolute w-4 h-4 rounded-full bg-space-glow shadow-[0_0_10px_rgba(79,195,247,0.9)]" />
+          {/* Constellation SVG Loader Animation */}
+          <div className="relative flex items-center justify-center w-32 h-32 overflow-hidden bg-space-dark/20 border border-space-blue/20 rounded-xl p-2 shadow-inner">
+            {reduceMotion ? (
+              <Sparkles className="h-16 w-16 text-space-glow/70 filter drop-shadow-[0_0_8px_rgba(79,195,247,0.5)]" aria-hidden="true" />
+            ) : (
+              <AnimatePresence mode="wait">
+                <motion.svg
+                  key={version}
+                  viewBox="0 0 200 200"
+                  className="w-full h-full overflow-visible"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.5, ease: "easeInOut" }}
+                >
+                  <defs>
+                    <filter id="star-glow-loader" x="-50%" y="-50%" width="200%" height="200%">
+                      <feGaussianBlur stdDeviation="3" result="blur" />
+                      <feMerge>
+                        <feMergeNode in="blur" />
+                        <feMergeNode in="SourceGraphic" />
+                      </feMerge>
+                    </filter>
+                  </defs>
+
+                  {/* Staggered constellation lines */}
+                  {points.map((p, index) => {
+                    if (index === points.length - 1) return null;
+                    const nextP = points[index + 1];
+                    return (
+                      <motion.line
+                        key={`line-${index}`}
+                        x1={p.x}
+                        y1={p.y}
+                        x2={nextP.x}
+                        y2={nextP.y}
+                        className="stroke-space-glow"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeOpacity="0.5"
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{
+                          duration: 1.5,
+                          delay: index * 0.1,
+                          ease: [0.25, 1, 0.5, 1], // Custom premium easeOutExpo
+                        }}
+                      />
+                    );
+                  })}
+
+                  {/* Star dots */}
+                  {points.map((p, index) => (
+                    <motion.circle
+                      key={`point-${index}`}
+                      cx={p.x}
+                      cy={p.y}
+                      r="3.5"
+                      className="fill-space-glow"
+                      filter="url(#star-glow-loader)"
+                      initial={{ scale: 0, opacity: 0 }}
+                      animate={{ scale: 1, opacity: 0.9 }}
+                      transition={{
+                        duration: 0.5,
+                        delay: index * 0.08,
+                        ease: "easeOut",
+                      }}
+                    />
+                  ))}
+                </motion.svg>
+              </AnimatePresence>
+            )}
           </div>
 
           {/* Cycling text messages */}
-          <div className="h-12 flex items-center justify-center overflow-hidden w-full px-4" aria-live="polite">
+          <div className="h-12 flex items-center justify-center overflow-hidden w-full px-4 text-center">
             <AnimatePresence mode="wait">
               <motion.p
                 key={messageIndex}
@@ -163,9 +295,10 @@ export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatu
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -12 }}
                 transition={{ duration: 0.3 }}
-                className="text-space-glow text-lg font-medium tracking-wide font-body text-center"
+                className="text-space-glow text-lg font-medium tracking-wide font-body"
+                aria-live="polite"
               >
-                {LOADING_MESSAGES[messageIndex]}
+                {loadingMessages[messageIndex]}
               </motion.p>
             </AnimatePresence>
           </div>
@@ -182,7 +315,7 @@ export default function SpaceDataLoader({ location, onStoryReady, onLoadingStatu
             </p>
           </div>
           <Button
-            onClick={fetchCosmicData}
+            onClick={() => fetchCosmicData()}
             aria-label="Retry generating your sky story"
             className="bg-space-blue hover:bg-space-blue/80 text-space-text font-semibold border border-space-glow/20 px-6 h-11 transition-all focus-visible:ring-2 focus-visible:ring-space-glow focus-visible:outline-none"
           >

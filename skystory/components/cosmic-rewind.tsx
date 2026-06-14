@@ -6,6 +6,7 @@ import { motion } from "framer-motion";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Clock } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useMotionPreference } from "@/lib/motion-context";
 
 interface CosmicRewindProps {
   spaceData?: SpaceData;
@@ -21,37 +22,13 @@ interface TimelineItem {
   glowColor: string; // Tailwind glow shadow color
 }
 
-// Container animation variants for staggered timeline rendering
-const containerVariants = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.12,
-      delayChildren: 0.2,
-    },
-  },
-};
-
-// Item animation variants for individual event reveal
-const itemVariants = {
-  hidden: { y: 15, opacity: 0 },
-  show: {
-    y: 0,
-    opacity: 1,
-    transition: {
-      type: "spring" as const,
-      stiffness: 90,
-      damping: 14,
-    },
-  },
-};
-
 /**
  * Renders a vertical, color-coded timeline representing cosmic telemetry readings
  * relative to the user's stargazing position.
  */
 export default function CosmicRewind({ spaceData, location, isLoading }: CosmicRewindProps) {
+  const { reduceMotion } = useMotionPreference();
+
   if (isLoading || !spaceData || !location) {
     return (
       <div className="w-full max-w-2xl">
@@ -79,10 +56,12 @@ export default function CosmicRewind({ spaceData, location, isLoading }: CosmicR
       </div>
     );
   }
+
+  const isMemory = spaceData.mode === "memory";
   const timelineItems: TimelineItem[] = [];
 
-  // 1. ISS Tracking Item
-  if (spaceData.iss) {
+  // 1. ISS Tracking Item (Omitted entirely in memory mode)
+  if (spaceData.iss && !isMemory) {
     timelineItems.push({
       id: "iss",
       title: "ISS Crossing",
@@ -99,7 +78,9 @@ export default function CosmicRewind({ spaceData, location, isLoading }: CosmicR
     timelineItems.push({
       id: "moon",
       title: "Lunar Status",
-      description: `Tonight's ${spaceData.moon.phase} moon is ${spaceData.moon.illumination}% illuminated and ${spaceData.moon.age} days old.`,
+      description: isMemory
+        ? `On that night, the ${spaceData.moon.phase} moon was ${spaceData.moon.illumination}% illuminated and ${spaceData.moon.age} days old.`
+        : `Tonight's ${spaceData.moon.phase} moon is ${spaceData.moon.illumination}% illuminated and ${spaceData.moon.age} days old.`,
       dotColor: "bg-yellow-300",
       glowColor: "shadow-[0_0_8px_rgba(253,224,71,0.8)]",
     });
@@ -111,19 +92,23 @@ export default function CosmicRewind({ spaceData, location, isLoading }: CosmicR
       timelineItems.push({
         id: `neo-${index}`,
         title: `Near-Earth Object: ${neo.name}`,
-        description: `${neo.name} passed Earth at a safe miss distance of ${neo.missDistanceKm.toLocaleString()} km, estimating ${neo.diameterMaxKm} km in max diameter.`,
+        description: isMemory
+          ? `${neo.name} passed Earth at a safe miss distance of ${neo.missDistanceKm.toLocaleString()} km, estimating ${neo.diameterMaxKm} km in max diameter.`
+          : `${neo.name} passes Earth at a safe miss distance of ${neo.missDistanceKm.toLocaleString()} km, estimating ${neo.diameterMaxKm} km in max diameter.`,
         dotColor: "bg-red-500",
         glowColor: "shadow-[0_0_8px_rgba(239,68,68,0.8)]",
       });
     });
   }
 
-  // 4. Solar Activity Item
+  // 4. Solar Activity Item (Omitted if solar activity is null/memory mode skips it)
   if (spaceData.solar) {
     timelineItems.push({
       id: "solar",
       title: "Solar Activity",
-      description: `Solar activity is ${spaceData.solar.activity} tonight, with planetary Kp-index readings stabilizing at ${spaceData.solar.kpIndex}.`,
+      description: isMemory
+        ? `Solar activity was ${spaceData.solar.activity} on that day, with planetary Kp-index readings stabilizing at ${spaceData.solar.kpIndex}.`
+        : `Solar activity is ${spaceData.solar.activity} tonight, with planetary Kp-index readings stabilizing at ${spaceData.solar.kpIndex}.`,
       dotColor: "bg-orange-500",
       glowColor: "shadow-[0_0_8px_rgba(249,115,22,0.8)]",
     });
@@ -140,25 +125,58 @@ export default function CosmicRewind({ spaceData, location, isLoading }: CosmicR
           timeZone: "UTC",
         }) + " UTC";
       }
-    } catch (e) {
+    } catch {
       formattedSunrise = spaceData.sunriseUtc;
     }
 
     timelineItems.push({
       id: "sunrise",
-      title: "Sunrise Tomorrow",
-      description: `The sun rises at ${formattedSunrise}.`,
+      title: isMemory ? "Sunrise Next Morning" : "Sunrise Tomorrow",
+      description: isMemory
+        ? `The sun rose at ${formattedSunrise}.`
+        : `The sun rises at ${formattedSunrise}.`,
       dotColor: "bg-white",
       glowColor: "shadow-[0_0_8px_rgba(255,255,255,0.8)]",
     });
   }
 
+  // Container animation variants for staggered timeline rendering
+  const containerVariants = {
+    hidden: { opacity: 0 },
+    show: {
+      opacity: 1,
+      transition: {
+        staggerChildren: reduceMotion ? 0 : 0.12,
+        delayChildren: reduceMotion ? 0 : 0.2,
+      },
+    },
+  };
+
+  // Item animation variants for individual event reveal
+  const itemVariants = reduceMotion
+    ? {
+        hidden: { opacity: 0 },
+        show: { opacity: 1, transition: { duration: 0.1 } },
+      }
+    : {
+        hidden: { y: 15, opacity: 0 },
+        show: {
+          y: 0,
+          opacity: 1,
+          transition: {
+            type: "spring" as const,
+            stiffness: 90,
+            damping: 14,
+          },
+        },
+      };
+
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={{ opacity: 0, y: reduceMotion ? 0 : 20 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6, delay: 0.3, ease: "easeOut" }}
-      whileHover={{ scale: 1.005 }}
+      transition={reduceMotion ? { duration: 0.2 } : { duration: 0.6, delay: 0.3, ease: "easeOut" }}
+      whileHover={reduceMotion ? {} : { scale: 1.005 }}
       className="w-full max-w-2xl group"
     >
       <Card className="bg-space-navy/80 border border-space-blue/50 shadow-[0_0_30px_rgba(79,195,247,0.15),inset_0_0_20px_rgba(30,58,95,0.3)] rounded-2xl backdrop-blur-md overflow-hidden transition-all duration-300 group-hover:shadow-[0_0_35px_rgba(79,195,247,0.25),inset_0_0_20px_rgba(30,58,95,0.35)] group-hover:border-space-glow/40">
@@ -183,7 +201,7 @@ export default function CosmicRewind({ spaceData, location, isLoading }: CosmicR
                 <motion.div key={item.id} variants={itemVariants} className="relative">
                   {/* Timeline dot alignment on the border-l line */}
                   <span
-                    className={`absolute -left-[39px] top-1.5 w-3.5 h-3.5 rounded-full ${item.dotColor} ${item.glowColor} border border-space-navy z-10 animate-pulse-dot`}
+                    className={`absolute -left-[39px] top-1.5 w-3.5 h-3.5 rounded-full ${item.dotColor} ${item.glowColor} border border-space-navy z-10 ${reduceMotion ? "" : "animate-pulse-dot"}`}
                     aria-hidden="true"
                   />
                   

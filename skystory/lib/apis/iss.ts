@@ -6,7 +6,7 @@ import { ISSData } from "@/types/space-data";
  * @returns {Promise<ISSData>} A promise that resolves to the ISSData object.
  * @throws {Error} Throws an error if the request fails.
  */
-export async function fetchISSData(): Promise<ISSData> {
+export async function fetchISSData(): Promise<ISSData | null> {
   try {
     const response = await fetch("https://api.wheretheiss.at/v1/satellites/25544");
     if (!response.ok) {
@@ -22,6 +22,7 @@ export async function fetchISSData(): Promise<ISSData> {
       timestamp: data.timestamp,
     };
   } catch (error) {
-    throw new Error("Failed to fetch ISS data");
+    console.error("Failed to fetch ISS data:", error);
+    return null;
   }
 }
