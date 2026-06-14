@@ -394,3 +394,15 @@
     }
   }
 }
+
+/* Global runtime motion reduction override rules */
+html[data-reduce-motion="true"] *,
+html[data-reduce-motion="true"] *::before,
+html[data-reduce-motion="true"] *::after {
+  animation: none !important;
+  transition: none !important;
+}
+html[data-reduce-motion="true"] {
+  scroll-behavior: auto !important;
+}
+

@@ -7,13 +7,13 @@ import { NearEarthObject } from "@/types/space-data";
  * 
  * @returns {Promise<NearEarthObject[]>} A promise resolving to an array of NearEarthObject.
  */
-export async function fetchNearEarthObjects(): Promise<NearEarthObject[]> {
+export async function fetchNearEarthObjects(date: Date = new Date()): Promise<NearEarthObject[]> {
   try {
-    // Get today's date in YYYY-MM-DD format
-    const today = new Date().toISOString().split("T")[0];
+    // Get date in YYYY-MM-DD format
+    const dateStr = date.toISOString().split("T")[0];
     
     const response = await fetch(
-      `https://api.nasa.gov/neo/rest/v1/feed?start_date=${today}&end_date=${today}&api_key=DEMO_KEY`
+      `https://api.nasa.gov/neo/rest/v1/feed?start_date=${dateStr}&end_date=${dateStr}&api_key=DEMO_KEY`
     );
 
     if (!response.ok) {
@@ -28,13 +28,14 @@ export async function fetchNearEarthObjects(): Promise<NearEarthObject[]> {
       return [];
     }
 
-    // Access the list of NEOs for today
-    const neosToday = rawNeoData[today] || [];
+    // Access the list of NEOs for the selected date
+    const neosToday = rawNeoData[dateStr] || [];
     if (!Array.isArray(neosToday) || neosToday.length === 0) {
       return [];
     }
 
     // Map and clean up to 3 objects
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const formattedNeos: NearEarthObject[] = neosToday.slice(0, 3).map((neo: any) => {
       // Remove parentheses from name if present (e.g., "(2015 TB145)" -> "2015 TB145")
       const cleanedName = (neo.name || "").replace(/[()]/g, "").trim();
@@ -45,14 +46,14 @@ export async function fetchNearEarthObjects(): Promise<NearEarthObject[]> {
 
       return {
         name: cleanedName,
-        closestApproachDate: closeApproach.close_approach_date || today,
+        closestApproachDate: closeApproach.close_approach_date || dateStr,
         missDistanceKm: Math.round(missDistance),
         diameterMaxKm: Math.round(diameterMax * 1000) / 1000, // Round to 3 decimal places
       };
     });
 
     return formattedNeos;
-  } catch (error) {
+  } catch {
     // Graceful fallback for non-critical NASA data source
     return [];
   }

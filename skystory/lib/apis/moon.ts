@@ -6,10 +6,10 @@ import { MoonData } from "@/types/space-data";
  * 
  * @returns {Promise<MoonData>} A promise that resolves to the MoonData object.
  */
-export async function fetchMoonData(): Promise<MoonData> {
+export async function fetchMoonData(date: Date = new Date()): Promise<MoonData> {
   // Epoch: Known New Moon on January 6, 2000 at 18:14 UTC
   const epoch = Date.UTC(2000, 0, 6, 18, 14, 0);
-  const now = Date.now();
+  const now = date.getTime();
   
   // Convert the difference in milliseconds to days
   const msInDay = 1000 * 60 * 60 * 24;

@@ -49,7 +49,7 @@ export async function fetchSolarData(): Promise<SolarData> {
       kpIndex: kp,
       activity,
     };
-  } catch (error) {
+  } catch {
     // Graceful fallback: solar data is non-critical
     return defaultSolarData;
   }

@@ -16,12 +16,14 @@ interface SunriseSunsetResponse {
  * @returns {Promise<{ sunriseUtc: string, sunsetUtc: string }>} Promise resolving to UTC sunrise and sunset strings.
  */
 export async function fetchSunriseSunset(
-  location: UserLocation
+  location: UserLocation,
+  date: Date = new Date()
 ): Promise<{ sunriseUtc: string; sunsetUtc: string }> {
   try {
     const { latitude, longitude } = location;
+    const dateStr = date.toISOString().split("T")[0];
     const response = await fetch(
-      `https://api.sunrise-sunset.org/json?lat=${latitude}&lng=${longitude}&formatted=0`
+      `https://api.sunrise-sunset.org/json?lat=${latitude}&lng=${longitude}&formatted=0&date=${dateStr}`
     );
 
     if (!response.ok) {
@@ -38,7 +40,7 @@ export async function fetchSunriseSunset(
       sunriseUtc: data.results.sunrise,
       sunsetUtc: data.results.sunset,
     };
-  } catch (error) {
+  } catch {
     // Graceful fallback values
     return {
       sunriseUtc: "Unknown",

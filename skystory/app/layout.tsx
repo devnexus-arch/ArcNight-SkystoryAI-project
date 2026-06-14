@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk } from "next/font/google";
 import SolarSystemBackground from "@/components/solar-system-background";
+import { MotionProvider } from "@/lib/motion-context";
+import MotionToggle from "@/components/motion-toggle";
 import "./globals.css";
 
 const inter = Inter({
@@ -38,8 +40,11 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable}`}>
       <body className="bg-space-dark text-space-text font-sans min-h-screen antialiased">
-        <SolarSystemBackground />
-        <div className="relative z-10">{children}</div>
+        <MotionProvider>
+          <SolarSystemBackground />
+          <div className="relative z-10">{children}</div>
+          <MotionToggle />
+        </MotionProvider>
       </body>
     </html>
   );

@@ -71,7 +71,7 @@ export default function LocationInput({ onLocationSet, isLoading }: LocationInpu
             city,
             country,
           });
-        } catch (err) {
+        } catch {
           setError("Could not resolve your city. Please enter it manually.");
         } finally {
           setIsDetecting(false);
@@ -136,8 +136,9 @@ export default function LocationInput({ onLocationSet, isLoading }: LocationInpu
         city,
         country,
       });
-    } catch (err: any) {
-      setError(err.message || "Failed to search location. Please try again.");
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to search location. Please try again.";
+      setError(msg);
     } finally {
       setIsGeocoding(false);
     }

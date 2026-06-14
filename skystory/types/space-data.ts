@@ -32,13 +32,14 @@ export interface NearEarthObject {
 }
 
 export interface SpaceData {
-  iss: ISSData;
+  iss?: ISSData | null;
   moon: MoonData;
-  solar: SolarData;
+  solar?: SolarData | null;
   nearEarthObjects: NearEarthObject[];
   sunriseUtc: string;
   sunsetUtc: string;
   fetchedAt: string; // ISO timestamp
+  mode: "live" | "memory";
 }
 
 export interface SkyStory {

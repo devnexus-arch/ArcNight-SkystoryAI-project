@@ -3,15 +3,25 @@ import { UserLocation, SpaceData, SkyStory } from "@/types/space-data";
 
 export const dynamic = "force-dynamic";
 
-const SYSTEM_PROMPT = `You are SkyStory AI. Convert real astronomical data into emotionally engaging narratives.
+function getSystemPrompt(mode: "live" | "memory"): string {
+  const skyStoryInstruction = mode === "live"
+    ? "SKY STORY: Write in present tense, second person (e.g., 'the ISS is crossing above you right now')."
+    : "SKY STORY: Write in reflective past tense (e.g., 'on that night, the moon was...') while still being personal and vivid.";
+
+  const whyUniqueHeader = mode === "live" ? "WHY TONIGHT IS UNIQUE" : "WHY THAT NIGHT WAS UNIQUE";
+
+  return `You are SkyStory AI. Convert real astronomical data into emotionally engaging narratives.
 
 Rules: Scientifically accurate. No hallucinated events. Personalize to location. Vivid but concise. Max 250 words.
 
+${skyStoryInstruction}
+
 Output exactly these four labeled sections:
 SKY STORY
-WHY TONIGHT IS UNIQUE (list 3-5 bullet points, one per line, no bullet character)
+${whyUniqueHeader} (list 3-5 bullet points, one per line, no bullet character)
 ONE INTERESTING FACT
 CALL TO ACTION`;
+}
 
 /**
  * Parses the structured AI text response into a typed SkyStory object.
@@ -23,7 +33,7 @@ function parseSkyStoryResponse(text: string, location: UserLocation): SkyStory {
   let callToAction = "";
 
   // Split content using header patterns as boundary regex markers
-  const sections = text.split(/(SKY STORY|WHY TONIGHT IS UNIQUE|ONE INTERESTING FACT|CALL TO ACTION)/i);
+  const sections = text.split(/(SKY STORY|WHY TONIGHT IS UNIQUE|WHY THAT NIGHT WAS UNIQUE|ONE INTERESTING FACT|CALL TO ACTION)/i);
 
   for (let i = 1; i < sections.length; i += 2) {
     const header = sections[i].toUpperCase();
@@ -31,7 +41,7 @@ function parseSkyStoryResponse(text: string, location: UserLocation): SkyStory {
 
     if (header === "SKY STORY") {
       skyStory = content;
-    } else if (header === "WHY TONIGHT IS UNIQUE") {
+    } else if (header === "WHY TONIGHT IS UNIQUE" || header === "WHY THAT NIGHT WAS UNIQUE") {
       whyTonightText = content;
     } else if (header === "ONE INTERESTING FACT") {
       interestingFact = content;
@@ -67,28 +77,7 @@ function parseSkyStoryResponse(text: string, location: UserLocation): SkyStory {
   };
 }
 
-function buildLocalSkyStory(location: UserLocation, spaceData: SpaceData): SkyStory {
-  const placeName = location.city || "your sky";
-  const neoCount = spaceData.nearEarthObjects.length;
-  const nearestNeo = spaceData.nearEarthObjects[0];
-  const neoLine = nearestNeo
-    ? `${nearestNeo.name} passes at a safe ${Math.round(nearestNeo.missDistanceKm).toLocaleString()} km away.`
-    : "No notable near-Earth object close approaches are listed for today.";
 
-  return {
-    skyStory: `Tonight above ${placeName}, the Moon is in its ${spaceData.moon.phase.toLowerCase()} phase with ${spaceData.moon.illumination}% illumination, while the ISS races around Earth at ${Math.round(spaceData.iss.velocity).toLocaleString()} km/h. Solar activity is currently ${spaceData.solar.activity.toLowerCase()}, giving the night a calm data signature.`,
-    whyTonightIsUnique: [
-      `The Moon is ${spaceData.moon.age} days into its cycle.`,
-      `Solar activity is reading ${spaceData.solar.activity.toLowerCase()} with a Kp index of ${spaceData.solar.kpIndex}.`,
-      `${neoCount} near-Earth object${neoCount === 1 ? "" : "s"} appear in today's telemetry.`,
-      neoLine,
-    ],
-    interestingFact: "The ISS completes an orbit around Earth roughly every 90 minutes, so its position changes dramatically during a single evening.",
-    callToAction: `Step outside after sunset at ${spaceData.sunsetUtc} UTC, look toward the darkest part of the sky, and let ${placeName}'s night data become a real view.`,
-    generatedAt: new Date().toISOString(),
-    location,
-  };
-}
 
 /**
  * Next.js API Route handler for POST requests to /api/generate-story.
@@ -104,12 +93,22 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       );
     }
 
-    const { location, spaceData } = body as { location: UserLocation; spaceData: SpaceData };
+    const { location, spaceData, mode, date } = body as {
+      location: UserLocation;
+      spaceData: SpaceData;
+      mode?: "live" | "memory";
+      date?: string;
+    };
+
+    const currentMode = mode || "live";
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      console.warn("GEMINI_API_KEY is not configured. Using local SkyStory fallback.");
-      return NextResponse.json(buildLocalSkyStory(location, spaceData), { status: 200 });
+      console.warn("GEMINI_API_KEY is not configured.");
+      return NextResponse.json(
+        { error: "Story generation is not configured. Please set GEMINI_API_KEY." },
+        { status: 500 }
+      );
     }
 
     // Format NEOs list
@@ -120,15 +119,40 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       )
       .join("\n");
 
-    // Formulate a detailed prompts payload containing all data points
-    const dataPrompt = `Location: ${location.city}, ${location.country} (${location.latitude}, ${location.longitude})
-Current time: ${spaceData.fetchedAt}
-ISS: currently at latitude ${spaceData.iss.latitude}, longitude ${spaceData.iss.longitude}, altitude ${spaceData.iss.altitude} km, speed ${spaceData.iss.velocity} km/h
-Moon: ${spaceData.moon.phase}, ${spaceData.moon.illumination}% illuminated, ${spaceData.moon.age} days old
-Solar activity: Kp index ${spaceData.solar.kpIndex} (${spaceData.solar.activity})
-Near-Earth Objects today:
-${neoDetails || "None detected"}
-Sunrise: ${spaceData.sunriseUtc} UTC, Sunset: ${spaceData.sunsetUtc} UTC`;
+    const promptLines = [
+      `Location: ${location.city}, ${location.country} (${location.latitude}, ${location.longitude})`,
+      `Current time: ${spaceData.fetchedAt}`,
+    ];
+
+    if (spaceData.iss) {
+      promptLines.push(
+        `ISS: currently at latitude ${spaceData.iss.latitude}, longitude ${spaceData.iss.longitude}, altitude ${spaceData.iss.altitude} km, speed ${spaceData.iss.velocity} km/h`
+      );
+    }
+
+    promptLines.push(
+      `Moon: ${spaceData.moon.phase}, ${spaceData.moon.illumination}% illuminated, ${spaceData.moon.age} days old`
+    );
+
+    if (spaceData.solar) {
+      promptLines.push(
+        `Solar activity: Kp index ${spaceData.solar.kpIndex} (${spaceData.solar.activity})`
+      );
+    }
+
+    promptLines.push(
+      `Near-Earth Objects today:`,
+      neoDetails || "None detected",
+      `Sunrise: ${spaceData.sunriseUtc} UTC, Sunset: ${spaceData.sunsetUtc} UTC`
+    );
+
+    if (currentMode === "memory" && date) {
+      promptLines.push(
+        `\nThis is a SKY-VERSARY request. The user is looking back at ${date}. Write the story in a reflective, nostalgic tone — as if describing a moment that already happened, not one happening right now.`
+      );
+    }
+
+    const dataPrompt = promptLines.join("\n");
 
     // Make the request using fetch API
     const response = await fetch(
@@ -146,7 +170,7 @@ Sunrise: ${spaceData.sunriseUtc} UTC, Sunset: ${spaceData.sunsetUtc} UTC`;
             },
           ],
           systemInstruction: {
-            parts: [{ text: SYSTEM_PROMPT }],
+            parts: [{ text: getSystemPrompt(currentMode) }],
           },
         }),
       }
@@ -165,10 +189,12 @@ Sunrise: ${spaceData.sunriseUtc} UTC, Sunset: ${spaceData.sunsetUtc} UTC`;
       throw new Error("We couldn't generate your story right now. Try again in a moment.");
     }
 
+    const uniqueHeaderPattern = currentMode === "live" ? /WHY TONIGHT IS UNIQUE/i : /WHY THAT NIGHT WAS UNIQUE/i;
+
     // Verify that the response contains the required sections
     const hasHeaders = 
       /SKY STORY/i.test(generatedText) &&
-      /WHY TONIGHT IS UNIQUE/i.test(generatedText) &&
+      uniqueHeaderPattern.test(generatedText) &&
       /ONE INTERESTING FACT/i.test(generatedText) &&
       /CALL TO ACTION/i.test(generatedText);
 
