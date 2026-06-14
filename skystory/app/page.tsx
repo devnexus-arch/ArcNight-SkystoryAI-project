@@ -9,7 +9,7 @@ import { MapPin, Telescope, BookOpen, Orbit, Moon, Compass } from "lucide-react"
  */
 export default function Home() {
   return (
-    <div className="w-full min-h-screen bg-space-dark text-space-text flex flex-col items-center overflow-x-hidden">
+    <div className="w-full min-h-screen bg-space-dark/70 text-space-text flex flex-col items-center overflow-x-hidden relative">
       {/* Background glow graphics */}
       <div className="absolute top-0 left-1/4 w-[60vw] h-[60vw] rounded-full bg-space-blue/5 blur-[150px] pointer-events-none z-0" />
       <div className="absolute top-[80vh] right-1/4 w-[50vw] h-[50vw] rounded-full bg-space-glow/5 blur-[150px] pointer-events-none z-0" />

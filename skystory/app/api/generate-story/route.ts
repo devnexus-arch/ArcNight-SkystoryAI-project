@@ -67,6 +67,29 @@ function parseSkyStoryResponse(text: string, location: UserLocation): SkyStory {
   };
 }
 
+function buildLocalSkyStory(location: UserLocation, spaceData: SpaceData): SkyStory {
+  const placeName = location.city || "your sky";
+  const neoCount = spaceData.nearEarthObjects.length;
+  const nearestNeo = spaceData.nearEarthObjects[0];
+  const neoLine = nearestNeo
+    ? `${nearestNeo.name} passes at a safe ${Math.round(nearestNeo.missDistanceKm).toLocaleString()} km away.`
+    : "No notable near-Earth object close approaches are listed for today.";
+
+  return {
+    skyStory: `Tonight above ${placeName}, the Moon is in its ${spaceData.moon.phase.toLowerCase()} phase with ${spaceData.moon.illumination}% illumination, while the ISS races around Earth at ${Math.round(spaceData.iss.velocity).toLocaleString()} km/h. Solar activity is currently ${spaceData.solar.activity.toLowerCase()}, giving the night a calm data signature.`,
+    whyTonightIsUnique: [
+      `The Moon is ${spaceData.moon.age} days into its cycle.`,
+      `Solar activity is reading ${spaceData.solar.activity.toLowerCase()} with a Kp index of ${spaceData.solar.kpIndex}.`,
+      `${neoCount} near-Earth object${neoCount === 1 ? "" : "s"} appear in today's telemetry.`,
+      neoLine,
+    ],
+    interestingFact: "The ISS completes an orbit around Earth roughly every 90 minutes, so its position changes dramatically during a single evening.",
+    callToAction: `Step outside after sunset at ${spaceData.sunsetUtc} UTC, look toward the darkest part of the sky, and let ${placeName}'s night data become a real view.`,
+    generatedAt: new Date().toISOString(),
+    location,
+  };
+}
+
 /**
  * Next.js API Route handler for POST requests to /api/generate-story.
  */
@@ -85,10 +108,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const apiKey = process.env.GEMINI_API_KEY;
 
     if (!apiKey) {
-      return NextResponse.json(
-        { error: "Gemini API key is not configured" },
-        { status: 500 }
-      );
+      console.warn("GEMINI_API_KEY is not configured. Using local SkyStory fallback.");
+      return NextResponse.json(buildLocalSkyStory(location, spaceData), { status: 200 });
     }
 
     // Format NEOs list
@@ -161,7 +182,7 @@ Sunrise: ${spaceData.sunriseUtc} UTC, Sunset: ${spaceData.sunsetUtc} UTC`;
 
     const story = parseSkyStoryResponse(generatedText, location);
     return NextResponse.json(story, { status: 200 });
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error("Error generating story:", error);
     return NextResponse.json(
       { error: "We couldn't generate your story right now. Try again in a moment." },
